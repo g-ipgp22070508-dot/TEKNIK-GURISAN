@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gores Digital v4: Realistik</title>
+    <style>
+        :root {
+            --paper: #1a1a1a;
+            --dot-next: #00d2ff;
+            --dot-done: rgba(255, 255, 255, 0.2);
+        }
+
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background-color: #2d3436;
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+            touch-action: none;
+        }
+
+        #frame {
+            position: relative;
+            width: 92vw;
+            max-width: 800px;
+            height: 80vh;
+            background-color: var(--paper);
+            border: 10px solid #eee;
+            border-radius: 15px;
+            box-shadow: inset 0 0 50px rgba(0,0,0,1), 0 20px 40px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 5;
+        }
+
+        .dot {
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            background: rgba(255,255,255,0.1);
+            border: 2px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            z-index: 10;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255,255,255,0.5);
+            font-size: 12px;
+            pointer-events: none;
+            transition: all 0.3s;
+        }
+
+        .dot.active-target {
+            background: var(--dot-next);
+            color: white;
+            border-color: white;
+            box-shadow: 0 0 20px var(--dot-next);
+            transform: translate(-50%, -50%) scale(1.2);
+        }
+
+        .dot.finished {
+            opacity: 0.3;
+            transform: translate(-50%, -50%) scale(0.8);
+        }
+
+        .instruction {
+            color: white;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="instruction">SENTUH NOMBOR 1 & GORES KE NOMBOR SETERUSNYA</div>
+
+    <div id="frame">
+        <canvas id="mainCanvas"></canvas>
+    </div>
+
+    <script>
+        const frame = document.getElementById('frame');
+        const canvas = document.getElementById('mainCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const lineData = [
+            { points: [[10,15], [35,15], [65,15], [90,15]] }, // Lurus
+            { points: [[10,35], [25,25], [40,35], [55,25], [70,35], [90,25]] }, // Zig-zag
+            { points: [[10,55], [30,65], [50,45], [70,65], [90,55]] }, // Beralur
+            { points: [[50,85], [60,78], [50,70], [40,80], [55,90], [70,75], [50,65]] } // Berpusar
+        ];
+
+        let state = lineData.map(() => 0);
+        let isDrawing = false;
+        let activeLine = -1;
+        let lastPos = { x: 0, y: 0 };
+
+        function init() {
+            canvas.width = frame.offsetWidth;
+            canvas.height = frame.offsetHeight;
+            
+            lineData.forEach((line, lIdx) => {
+                line.points.forEach((pt, pIdx) => {
+                    const dot = document.createElement('div');
+                    dot.className = 'dot';
+                    dot.id = `d-${lIdx}-${pIdx}`;
+                    dot.style.left = pt[0] + '%';
+                    dot.style.top = pt[1] + '%';
+                    dot.innerHTML = pIdx + 1;
+                    frame.appendChild(dot);
+                });
+            });
+            updateDots();
+        }
+
+        function updateDots() {
+            lineData.forEach((line, lIdx) => {
+                line.points.forEach((pt, pIdx) => {
+                    const el = document.getElementById(`d-${lIdx}-${pIdx}`);
+                    el.classList.remove('active-target', 'finished');
+                    if (pIdx === state[lIdx]) el.classList.add('active-target');
+                    if (pIdx < state[lIdx]) el.classList.add('finished');
+                });
+            });
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function handleStart(e) {
+            const pos = getPos(e);
+            lineData.forEach((line, lIdx) => {
+                const targetIdx = state[lIdx];
+                if (targetIdx < line.points.length) {
+                    const pt = line.points[targetIdx];
+                    const tx = (pt[0]/100) * canvas.width;
+                    const ty = (pt[1]/100) * canvas.height;
+                    
+                    if (Math.hypot(pos.x - tx, pos.y - ty) < 30) {
+                        isDrawing = true;
+                        activeLine = lIdx;
+                        lastPos = pos;
+                    }
+                }
+            });
+        }
+
+        function handleMove(e) {
+            if (!isDrawing) return;
+            const pos = getPos(e);
+            
+            // Lukis kesan guris pelangi realistik
+            ctx.beginPath();
+            ctx.lineWidth = 14;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            
+            // Warna dinamik berdasarkan posisi (kesan pelangi bawah lapisan hitam)
+            const hue = (pos.x + pos.y) % 360;
+            ctx.strokeStyle = `hsla(${hue}, 80%, 60%, 1)`;
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = 'rgba(255,255,255,0.4)';
+            
+            ctx.moveTo(lastPos.x, lastPos.y);
+            ctx.lineTo(pos.x, pos.y);
+            ctx.stroke();
+
+            // Tambah sedikit "habuk" gurisan hitam
+            if (Math.random() > 0.7) {
+                ctx.fillStyle = "#000";
+                ctx.fillRect(pos.x + (Math.random()-0.5)*20, pos.y + (Math.random()-0.5)*20, 2, 2);
+            }
+
+            // Cek jika terkena titik sasaran
+            const targetIdx = state[activeLine];
+            if (targetIdx < lineData[activeLine].points.length) {
+                const pt = lineData[activeLine].points[targetIdx];
+                const tx = (pt[0]/100) * canvas.width;
+                const ty = (pt[1]/100) * canvas.height;
+
+                if (Math.hypot(pos.x - tx, pos.y - ty) < 25) {
+                    state[activeLine]++;
+                    updateDots();
+                    if (state[activeLine] >= lineData[activeLine].points.length) {
+                        isDrawing = false;
+                    }
+                }
+            }
+            lastPos = pos;
+        }
+
+        function handleEnd() { isDrawing = false; }
+
+        // Event Listeners
+        canvas.addEventListener('mousedown', handleStart);
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleStart(e); });
+        window.addEventListener('touchmove', (e) => { e.preventDefault(); handleMove(e); }, {passive: false});
+        window.addEventListener('touchend', handleEnd);
+
+        window.addEventListener('resize', () => {
+            const oldContent = ctx.getImageData(0,0,canvas.width,canvas.height);
+            init();
+            ctx.putImageData(oldContent,0,0);
+        });
+
+        init();
+    </script>
+</body>
+</html>
